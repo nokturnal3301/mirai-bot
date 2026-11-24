@@ -11,4 +11,10 @@ export const IMAGE_HEADERS = {
 	Accept: "image/avif,image/webp,image/*,*/*;q=0.8",
 };
 
+// preview.redd.it answers a request for a page with a page, not the file.
+export const VIDEO_HEADERS = {
+	...HEADERS,
+	Accept: "video/mp4,video/*;q=0.9,*/*;q=0.8",
+};
+
 export const DOWNLOAD_CONNECTIONS = 6;

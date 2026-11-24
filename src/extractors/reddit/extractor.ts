@@ -3,7 +3,7 @@ import { materializeMedia } from "extractors/media";
 
 import { execute, matchesHttpUrl, sequence } from "lib";
 import { image } from "extractors/reddit/strategies/image";
-import { json } from "extractors/reddit/strategies/json";
+import { page } from "extractors/reddit/strategies/page";
 import { vredd } from "extractors/reddit/strategies/vredd";
 
 export const reddit: Extractor = {
@@ -23,7 +23,7 @@ export const reddit: Extractor = {
 			plan: sequence([
 				image.with({ kind: "direct", cost: "cheap" }),
 				vredd.with({ kind: "direct", cost: "cheap" }),
-				json.with({ kind: "fallback", cost: "normal" }),
+				page.with({ kind: "fallback", cost: "normal" }),
 			]),
 		})
 			.pipe(materializeMedia)

@@ -20,6 +20,7 @@ import {
 	AUDIO_TIMEOUT_MS,
 	DOWNLOAD_CONNECTIONS,
 	HEADERS,
+	MOBILE_URL_PATTERN,
 	POST_ID_PATTERN,
 	POST_URL_PATTERN,
 	SHORT_URL_PATTERN,
@@ -97,6 +98,16 @@ export const parseTikTokItem = (
 						proxyCountry: "ua",
 					},
 				},
+			),
+		);
+	}
+	// Only its author can see the video, so no other route will show it.
+	if (detail?.statusCode === 10204) {
+		return F.fail(
+			extractionError(
+				"NO_MEDIA",
+				detail.statusMsg || "TikTok video is private",
+				{ retryable: false },
 			),
 		);
 	}
@@ -268,6 +279,14 @@ export const resolveTikTokTarget = (
 		}
 
 		const pageUrl = new URL(location, url).toString();
+		const mobileId = pageUrl.match(MOBILE_URL_PATTERN)?.[1];
+		if (mobileId) {
+			return {
+				pageUrl: `https://www.tiktok.com/@_/video/${mobileId}`,
+				postId: mobileId,
+			};
+		}
+
 		const postId = pageUrl.match(POST_ID_PATTERN)?.[1];
 		if (!postId || !POST_URL_PATTERN.test(pageUrl)) {
 			throw extractionError(

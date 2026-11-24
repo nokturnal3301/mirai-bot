@@ -345,14 +345,78 @@ describe("rich messages", () => {
 		}
 	});
 
-	test("does not retry network failures or unrelated API errors", async () => {
+	test("sends once more when the connection breaks or a picture is not processed", async () => {
+		const photo = new Blob(["photo bytes"], { type: "image/jpeg" });
+		const media = [{ type: "photo" as const, media: photo }];
+		const html = renderCard(undefined, media);
+		const delivered = () =>
+			Response.json(
+				sent({
+					rich_message: {
+						blocks: [{ type: "photo", photo: [{ file_id: "uploaded" }] }],
+					},
+				}),
+			);
+		const fetchSpy = spyOn(globalThis, "fetch")
+			.mockRejectedValueOnce(
+				Object.assign(
+					new Error("The socket connection was closed unexpectedly."),
+					{ code: "ECONNRESET" },
+				),
+			)
+			.mockResolvedValueOnce(delivered())
+			.mockResolvedValueOnce(
+				Response.json({
+					ok: false,
+					error_code: 400,
+					description: "Bad Request: IMAGE_PROCESS_FAILED",
+				}),
+			)
+			.mockResolvedValueOnce(delivered());
+		try {
+			for (const calls of [2, 4]) {
+				const message = await sendRichMessage(ctx, html, media);
+
+				expect(richFileId(message, "photo")).toBe("uploaded");
+				expect(fetchSpy).toHaveBeenCalledTimes(calls);
+				// The second request carries the file again, not what GramIO left
+				// of the first.
+				const form = fetchSpy.mock.calls[calls - 1]?.[1]?.body as FormData;
+				expect(await (form.get("file-0") as File).text()).toBe("photo bytes");
+			}
+		} finally {
+			fetchSpy.mockRestore();
+		}
+	});
+
+	test("gives up when the second send fails too", async () => {
+		const refused = () =>
+			Response.json({
+				ok: false,
+				error_code: 400,
+				description: "Bad Request: IMAGE_PROCESS_FAILED",
+			});
+		const fetchSpy = spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(refused())
+			.mockResolvedValueOnce(refused());
+		try {
+			await expect(
+				sendRichMessage(ctx, renderCard({ source: "instagram" })),
+			).rejects.toThrow("IMAGE_PROCESS_FAILED");
+			expect(fetchSpy).toHaveBeenCalledTimes(2);
+		} finally {
+			fetchSpy.mockRestore();
+		}
+	});
+
+	test("does not send again after other network failures or API errors", async () => {
 		const fetchSpy = spyOn(globalThis, "fetch").mockRejectedValueOnce(
-			new Error("connection reset"),
+			new Error("request timed out"),
 		);
 		try {
 			const html = renderCard({ source: "instagram" });
 			await expect(sendRichMessage(ctx, html)).rejects.toThrow(
-				"connection reset",
+				"request timed out",
 			);
 			expect(fetchSpy).toHaveBeenCalledTimes(1);
 			fetchSpy.mockResolvedValueOnce(

@@ -42,6 +42,29 @@ describe("tiktok", () => {
 				},
 			});
 		});
+
+		test("does not retry a video that only its author can see", () => {
+			const html = `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">${JSON.stringify(
+				{
+					__DEFAULT_SCOPE__: {
+						"webapp.video-detail": {
+							statusCode: 10204,
+							statusMsg: "status_self_see",
+						},
+					},
+				},
+			)}</script>`;
+
+			expect(parseTikTokItem(html)).toEqual({
+				_tag: "Fail",
+				error: {
+					code: "NO_MEDIA",
+					message: "status_self_see",
+					retryable: false,
+					terminal: false,
+				},
+			});
+		});
 	});
 
 	describe("solveChallenge", () => {
@@ -398,6 +421,38 @@ describe("tiktok", () => {
 				expect(urls).toEqual([
 					"https://www.tiktok.com/t/ZTRabc123/",
 					"https://www.tiktok.com/@user/video/7710083543078194452?_r=1",
+				]);
+			} finally {
+				fetchSpy.mockRestore();
+			}
+		});
+
+		test("reads the post from a short link that leads to m.tiktok.com", async () => {
+			const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+				input: string | URL | Request,
+			) =>
+				String(input instanceof Request ? input.url : input).includes("vt.")
+					? new Response(null, {
+							status: 301,
+							headers: {
+								location:
+									"https://m.tiktok.com/v/7709380253528902942.html?_r=1",
+							},
+						})
+					: new Response("<html></html>")) as typeof fetch);
+			try {
+				await execute({
+					tag: "tiktok-test",
+					input: { url: "https://vt.tiktok.com/ZSsJ4eCP2/" },
+					plan: sequence([web.with({ kind: "direct", cost: "cheap" })]),
+				}).run();
+
+				const urls = fetchSpy.mock.calls.map(([input]) =>
+					String(input instanceof Request ? input.url : input),
+				);
+				expect(urls).toEqual([
+					"https://vt.tiktok.com/ZSsJ4eCP2/",
+					"https://www.tiktok.com/@_/video/7709380253528902942",
 				]);
 			} finally {
 				fetchSpy.mockRestore();

@@ -231,7 +231,9 @@ the commit-tagged image to the configured VPS.
    extraction strategy runner and whole-extractor proxy retries.
 7. Send a rich card with embedded media and collapsed description, or a standard
    audio message. Read returned rich media blocks to cache their `file_id`. A
-   send that Telegram rejects is answered with an error card.
+   card is sent once more when the connection breaks during the upload or
+   Telegram fails to process a picture; any other send that Telegram rejects is
+   answered with an error card.
 
 The rate limiter currently allows five supported-link requests per user per
 minute. Unsupported links and messages without URLs are ignored.
@@ -320,15 +322,18 @@ TikTok starts `web` immediately and hedges with `ssr` after an adaptive delay
 of 100–600 ms, or earlier when `web` fails:
 
 - `web` resolves direct and short links, parses hydration JSON, and downloads
-  media with cookies returned by the page response.
+  media with cookies returned by the page response. A short link that leads to
+  `m.tiktok.com/v/<id>` is read by that id.
 - `ssr` reconstructs the post URL and, when needed, solves TikTok's SHA-256
   proof-of-work challenge before parsing the hydration payload.
 
 Video posts return a video with author and description. Photo posts return a
 carousel and, when available, the original track as a separate Telegram audio
 message. Video selection prefers H.264 renditions within a 720p / 16 MB latency
-budget when available. Video bytes are downloaded directly first, with a proxy
-fallback, even when metadata was fetched through a proxy.
+budget when available; the other renditions carry no sound. Video bytes are
+downloaded directly first, with a proxy fallback, even when metadata was fetched
+through a proxy. A video that only its author can see fails at once, without
+proxy reruns.
 
 ### Threads
 
@@ -346,18 +351,22 @@ so the highest variant that fits Telegram's 50 MB limit can be selected.
 
 ### Reddit
 
-Reddit tries `image`, `vredd`, and then `json`, skipping inapplicable strategies:
+Reddit tries `image`, `vredd`, and then `page`, skipping inapplicable strategies:
 
 - `image` downloads bare `i.redd.it` image links directly.
 - `vredd` handles bare `v.redd.it` URLs by parsing the DASH manifest and muxing
   its best video representation with audio when available.
-- `json` resolves post/share/short links, fetches the public `.json` listing,
-  validates it, and dispatches galleries, native images, native videos, or a
-  text fallback.
+- `page` resolves post/share/short links and reads the post from its web page,
+  as a visitor who is not logged in gets it: the `<shreddit-post>` tag and what
+  it holds. It dispatches galleries, native images, native videos, GIFs, or a
+  text fallback. A video is taken as the best whole MP4 the player offers that
+  fits Telegram's 50 MB limit; without one, from its DASH manifest. Reddit
+  answers the `.json` form of a post with a block page.
 
 The Reddit path solves the current lightweight page challenge to obtain cookies,
-caches them in memory for 30 minutes, and refreshes them after an authorization
-failure.
+caches them in memory for 30 minutes, and solves it again when a page comes back
+refused or as the challenge. The pages are requested through the proxy, the
+media files directly.
 
 ## Project structure
 

@@ -9,6 +9,7 @@ import {
 } from "bot/constants";
 import type { MessageContext } from "bot/types";
 import type { Caption, Platform } from "extractors/types";
+import { logger } from "lib";
 
 export type RichMedia = {
 	type: "video" | "photo";
@@ -260,30 +261,48 @@ export const renderErrorCard = (
 
 const FILENAMES = { video: "video.mp4", photo: "photo.jpg" } as const;
 
-// GramIO swaps uploaded Blobs for attach:// links in place, so pass copies.
+// What a second try gets past: a connection that broke during the upload, and
+// a picture Telegram failed to process and takes the next time.
+const PASSING_FAILURE =
+	/ECONNRESET|EPIPE|socket connection was closed|IMAGE_PROCESS_FAILED/i;
+
+const isPassingFailure = (error: unknown): error is Error =>
+	error instanceof Error &&
+	PASSING_FAILURE.test(`${"code" in error ? error.code : ""} ${error.message}`);
+
+// GramIO swaps uploaded Blobs for attach:// links in place, so each try gets
+// its own copies.
 export const sendRichMessage = async (
 	ctx: MessageContext,
 	html: string,
 	media: RichMedia[] = [],
 	params?: Parameters<MessageContext["sendRichMessage"]>[1],
 ): Promise<RichMessageResult> => {
-	const attachments = media.map((item, index) => ({
-		id: `media-${index}`,
-		media: {
-			...item,
-			media:
-				item.media instanceof Blob
-					? new File([item.media], FILENAMES[item.type], {
-							type: item.media.type,
-						})
-					: item.media,
-		},
-	}));
-	const message = await ctx.sendRichMessage(
-		{ html, media: attachments, skip_entity_detection: true },
-		params,
-	);
-	return message.payload;
+	const send = async (): Promise<RichMessageResult> => {
+		const attachments = media.map((item, index) => ({
+			id: `media-${index}`,
+			media: {
+				...item,
+				media:
+					item.media instanceof Blob
+						? new File([item.media], FILENAMES[item.type], {
+								type: item.media.type,
+							})
+						: item.media,
+			},
+		}));
+		const message = await ctx.sendRichMessage(
+			{ html, media: attachments, skip_entity_detection: true },
+			params,
+		);
+		return message.payload;
+	};
+
+	return send().catch((error: unknown) => {
+		if (!isPassingFailure(error)) throw error;
+		logger.warn(`[send] trying once more: ${error.message}`);
+		return send();
+	});
 };
 
 export const richFileId = (
