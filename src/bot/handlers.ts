@@ -8,6 +8,7 @@ import {
 	detectLinks,
 	matchExtractor,
 	checkRateLimit,
+	announce,
 	extract,
 	checkFileSize,
 	sendMedia,
@@ -54,6 +55,7 @@ export const messageHandler = (ctx: MessageContext) =>
 				.pipe(detectLinks)
 				.pipe(matchExtractor)
 				.pipe(checkRateLimit)
+				.pipe(announce)
 				.pipe(extract)
 				.pipe(checkFileSize)
 				.pipe(sendMedia)

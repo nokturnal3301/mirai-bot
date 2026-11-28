@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { chatLabel, deliverMedia } from "bot/telegram";
+import {
+	chatLabel,
+	deliverMedia,
+	keepConnectionsWarm,
+	showChatAction,
+} from "bot/telegram";
+import type { MessageContext } from "bot/types";
 import { getHttpContext } from "lib";
 
 describe("chat label", () => {
@@ -196,5 +202,54 @@ describe("telegram delivery", () => {
 
 		await expect(task).rejects.toThrow("network timeout");
 		expect(downloads).toBe(0);
+	});
+});
+
+describe("chat action", () => {
+	const makeCtx = () => {
+		const actions: string[] = [];
+		const ctx = {
+			sendChatAction: async (action: string) => {
+				actions.push(action);
+			},
+		} as unknown as MessageContext;
+		return { ctx, actions };
+	};
+
+	test("is not sent again while the same action is still on screen", () => {
+		const { ctx, actions } = makeCtx();
+		showChatAction(ctx, "upload_video");
+		showChatAction(ctx, "upload_video");
+		showChatAction(ctx, "upload_photo");
+		expect(actions).toEqual(["upload_video", "upload_photo"]);
+	});
+
+	test("is shown separately for every message", () => {
+		const first = makeCtx();
+		const second = makeCtx();
+		showChatAction(first.ctx, "upload_video");
+		showChatAction(second.ctx, "upload_video");
+		expect([...first.actions, ...second.actions]).toEqual([
+			"upload_video",
+			"upload_video",
+		]);
+	});
+});
+
+describe("warm connections", () => {
+	test("pings once per spare connection on every tick, until stopped", async () => {
+		let pings = 0;
+		const stop = keepConnectionsWarm(
+			async () => {
+				pings++;
+				throw new Error("a failed ping is only skipped");
+			},
+			{ everyMs: 20, connections: 2 },
+		);
+		await Bun.sleep(50);
+		stop();
+		expect(pings).toBe(4);
+		await Bun.sleep(40);
+		expect(pings).toBe(4);
 	});
 });

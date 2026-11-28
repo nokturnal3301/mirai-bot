@@ -15,6 +15,7 @@ import {
 	messageHandler,
 } from "bot/handlers";
 import { startCommand, helpCommand } from "bot/commands";
+import { keepConnectionsWarm } from "bot/telegram";
 import { warmExtractors } from "extractors/registry";
 
 const bot = new Bot(env.TELEGRAM_BOT_TOKEN, {
@@ -34,8 +35,11 @@ const bot = new Bot(env.TELEGRAM_BOT_TOKEN, {
 	.on("my_chat_member", membershipHandler)
 	.onError(({ kind, error }) => errorHandler(kind, error));
 
+const stopWarming = keepConnectionsWarm(() => bot.api.getMe());
+
 setupGracefulShutdown(async () => {
 	try {
+		stopWarming();
 		await bot.stop();
 		const drained = await drainTasks(config.shutdown.drainTimeout);
 		if (!drained) logger.warn("Shutdown drain deadline exceeded");

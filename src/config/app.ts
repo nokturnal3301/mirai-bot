@@ -4,6 +4,8 @@ export const config = {
 		maxCarouselItems: 20,
 		maxCarouselBytes: 50 * 1024 * 1024,
 		requestTimeout: 120_000, // per Bot API call, so uploads can't hang
+		// Cheap calls that keep spare connections to the Bot API open.
+		warm: { everyMs: 30_000, connections: 2 },
 	},
 	youtube: {
 		maxQuality: 1080,

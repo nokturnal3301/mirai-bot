@@ -13,6 +13,7 @@ import {
 	withHttpContext,
 } from "lib";
 import { AUDIO_EXT } from "bot/constants";
+import { config } from "config";
 import type { MessageContext } from "bot/types";
 import {
 	renderCard,
@@ -44,6 +45,48 @@ export const bestEffortTelegram = async (
 	} catch (error) {
 		logger.warn(`[telegram] ${label} skipped: ${messageOf(error)}`);
 	}
+};
+
+type ChatAction = "upload_video" | "upload_photo" | "upload_voice";
+
+// Telegram shows an action for five seconds, or until the bot's next message.
+const ACTION_SHOWN_MS = 4_000;
+const shownActions = new WeakMap<
+	MessageContext,
+	{ action: ChatAction; at: number }
+>();
+
+// The chat header says what is coming. An action still on screen is not sent
+// again, so its request does not take the open connection the upload needs.
+export const showChatAction = (
+	ctx: MessageContext,
+	action: ChatAction,
+): void => {
+	const shown = shownActions.get(ctx);
+	if (
+		shown?.action === action &&
+		performance.now() - shown.at < ACTION_SHOWN_MS
+	)
+		return;
+	shownActions.set(ctx, { action, at: performance.now() });
+	void bestEffortTelegram(`${action} chat action`, () =>
+		ctx.sendChatAction(action),
+	);
+};
+
+// A Bot API call rides a pooled connection. A new one costs a 3 MB upload
+// about 0.3 s more than an open one, so a few cheap calls keep spare
+// connections open between links.
+export const keepConnectionsWarm = (
+	ping: () => Promise<unknown>,
+	{ everyMs, connections }: { everyMs: number; connections: number } = config
+		.telegram.warm,
+): (() => void) => {
+	const timer = setInterval(() => {
+		Array.from({ length: connections }, () => ping().catch(() => {}));
+	}, everyMs);
+	timer.unref();
+	return () => clearInterval(timer);
 };
 
 type TelegramMediaInput = Blob | string;
@@ -177,9 +220,7 @@ const sendVideo = async (
 	url: string,
 	media: Extract<Media, { type: "video" }>,
 ): Promise<void> => {
-	void bestEffortTelegram("video chat action", () =>
-		ctx.sendChatAction("upload_video"),
-	);
+	showChatAction(ctx, "upload_video");
 	const expectedBytes =
 		media.data instanceof Blob
 			? media.data.size
@@ -275,9 +316,7 @@ const sendPhoto = async (
 	url: string,
 	media: Extract<Media, { type: "photo" }>,
 ): Promise<void> => {
-	void bestEffortTelegram("photo chat action", () =>
-		ctx.sendChatAction("upload_photo"),
-	);
+	showChatAction(ctx, "upload_photo");
 	logger.info(`[send] photo ${media.width ?? "?"}x${media.height ?? "?"}`);
 
 	const attachments = [{ type: "photo" as const, media: inputOf(media.data) }];
@@ -305,9 +344,7 @@ const sendAudio = async (
 	url: string,
 	media: Extract<Media, { type: "audio" }>,
 ): Promise<void> => {
-	void bestEffortTelegram("audio chat action", () =>
-		ctx.sendChatAction("upload_voice"),
-	);
+	showChatAction(ctx, "upload_voice");
 
 	logger.info(
 		`[send] audio "${media.title ?? "?"}" by ${media.performer ?? "?"} ${media.duration ?? "?"}s`,
@@ -351,9 +388,7 @@ const sendCarousel = async (
 	url: string,
 	media: Extract<Media, { type: "carousel" }>,
 ): Promise<void> => {
-	void bestEffortTelegram("carousel chat action", () =>
-		ctx.sendChatAction("upload_photo"),
-	);
+	showChatAction(ctx, "upload_photo");
 	logger.info(`[send] carousel ${media.items.length} items`);
 	if (media.items.length === 0) throw new Error("empty carousel");
 	const partial = media.total

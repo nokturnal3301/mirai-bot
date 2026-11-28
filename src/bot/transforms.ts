@@ -35,6 +35,7 @@ import {
 	isTelegramFile,
 	messageOf,
 	sendTelegramMedia,
+	showChatAction,
 } from "bot/telegram";
 
 const rateLimiter = createRateLimiter(config.rateLimit);
@@ -112,6 +113,13 @@ export const checkRateLimit = ({
 	}
 
 	return F.of({ ctx, url, extractor });
+};
+
+// The chat sees the bot at work as soon as it takes the link, not only once
+// the post has been read.
+export const announce = (link: WithExtractor): Flow<WithExtractor> => {
+	showChatAction(link.ctx, "upload_video");
+	return F.of(link);
 };
 
 const extractFresh = async ({

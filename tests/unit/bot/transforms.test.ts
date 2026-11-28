@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, test, expect, spyOn } from "bun:test";
 import * as rich from "bot/rich-message";
 import {
+	announce,
 	checkFileSize,
 	detectLinks,
 	extract,
@@ -106,6 +107,25 @@ describe("matchExtractor", () => {
 		});
 
 		expect(result._tag).toBe("Stop");
+	});
+});
+
+describe("announce", () => {
+	test("shows the chat the bot is at work before the post is read", () => {
+		const actions: string[] = [];
+		const ctx = {
+			...mockCtx("https://www.instagram.com/reel/abc/"),
+			sendChatAction: async (action: string) => {
+				actions.push(action);
+			},
+		} as unknown as MessageContext;
+		const extractor = { platform: "instagram" } as Extractor;
+		const link = { ctx, url: "https://www.instagram.com/reel/abc/", extractor };
+
+		const result = announce(link);
+
+		expect(result._tag).toBe("Continue");
+		expect(actions).toEqual(["upload_video"]);
 	});
 });
 
