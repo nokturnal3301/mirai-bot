@@ -5,14 +5,15 @@ import { withDownload } from "extractors/media";
 import {
 	F,
 	execute,
+	hedgedRetry,
 	matchesHttpUrl,
-	retry,
 	sequence,
 	withStickyProxy,
 	type ExtractionError,
 	type Flow,
 } from "lib";
 import { SESSION_ROLLS } from "extractors/youtube/constants";
+import { AUDIO_HEDGE_MS } from "extractors/youtube-music/constants";
 import { extractVideoId } from "extractors/youtube/utils";
 import { audio } from "extractors/youtube-music/strategies/audio";
 import {
@@ -22,22 +23,27 @@ import {
 } from "extractors/youtube-music/utils";
 
 // The sound of the YouTube video in `url`, sent under the tags that come in
-// while it downloads. Like a Short, it is played and downloaded on one route.
+// while it downloads. Like a Short, it is played and downloaded on one route:
+// YouTube binds the stream to the address that asked for it.
 export const extractAudio = async (
 	url: string,
 	tags: Promise<Tags | null | undefined>,
 ): Promise<Flow<Media, ExtractionError>> => {
 	const withTags = prefetchTags(tags);
-	const result = await retry("youtube-music", SESSION_ROLLS, () =>
-		withStickyProxy(() =>
-			execute({
-				tag: "youtube-music",
-				input: url,
-				plan: sequence([
-					withDownload(audio.with({ kind: "direct", cost: "cheap" })),
-				]),
-			}).run(),
-		),
+	const result = await hedgedRetry(
+		"youtube-music",
+		{ attempts: SESSION_ROLLS, after: AUDIO_HEDGE_MS },
+		(signal) =>
+			withStickyProxy(() =>
+				execute({
+					tag: "youtube-music",
+					input: url,
+					plan: sequence([
+						withDownload(audio.with({ kind: "direct", cost: "cheap" })),
+					]),
+					signal,
+				}).run(),
+			),
 	);
 	return result._tag === "Continue"
 		? F.of(await withTags(result.value))
