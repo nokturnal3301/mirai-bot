@@ -144,7 +144,7 @@ describe("announce", () => {
 			extractor,
 		});
 
-		expect(actions).toEqual(["upload_voice"]);
+		expect(actions).toEqual(["upload_document"]);
 	});
 });
 

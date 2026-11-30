@@ -47,7 +47,9 @@ export const bestEffortTelegram = async (
 	}
 };
 
-type ChatAction = "upload_video" | "upload_photo" | "upload_voice";
+// Telegram has no action for a song: «upload_voice» reads «sending a voice
+// message», so a song goes as a file.
+type ChatAction = "upload_video" | "upload_photo" | "upload_document";
 
 // Telegram shows an action for five seconds, or until the bot's next message.
 const ACTION_SHOWN_MS = 4_000;
@@ -344,7 +346,7 @@ const sendAudio = async (
 	url: string,
 	media: Extract<Media, { type: "audio" }>,
 ): Promise<void> => {
-	showChatAction(ctx, "upload_voice");
+	showChatAction(ctx, "upload_document");
 
 	logger.info(
 		`[send] audio "${media.title ?? "?"}" by ${media.performer ?? "?"} ${media.duration ?? "?"}s${media.thumbnail ? " with cover" : ""}`,

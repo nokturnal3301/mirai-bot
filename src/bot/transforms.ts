@@ -121,7 +121,7 @@ export const announce = (link: WithExtractor): Flow<WithExtractor> => {
 	showChatAction(
 		link.ctx,
 		AUDIO_PLATFORMS.has(link.extractor.platform)
-			? "upload_voice"
+			? "upload_document"
 			: "upload_video",
 	);
 	return F.of(link);
