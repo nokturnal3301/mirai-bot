@@ -17,7 +17,7 @@ import {
 } from "lib";
 import { type Flow, F, chain } from "lib/flow";
 import { findExtractor } from "extractors/registry";
-import { type ErrorCode, ERRORS } from "bot/constants";
+import { AUDIO_PLATFORMS, type ErrorCode, ERRORS } from "bot/constants";
 import type {
 	Ctx,
 	MessageContext,
@@ -118,7 +118,12 @@ export const checkRateLimit = ({
 // The chat sees the bot at work as soon as it takes the link, not only once
 // the post has been read.
 export const announce = (link: WithExtractor): Flow<WithExtractor> => {
-	showChatAction(link.ctx, "upload_video");
+	showChatAction(
+		link.ctx,
+		AUDIO_PLATFORMS.has(link.extractor.platform)
+			? "upload_voice"
+			: "upload_video",
+	);
 	return F.of(link);
 };
 
@@ -176,6 +181,7 @@ const extractFresh = async ({
 	noteFailure(url, result.error.code, result.error.message);
 	if (result.error.code === "MEDIA_TOO_LARGE") return F.fail("FILE_TOO_LARGE");
 	if (result.error.code === "AGE_RESTRICTED") return F.fail("AGE_RESTRICTED");
+	if (result.error.code === "NO_MATCH") return F.fail("TRACK_NOT_FOUND");
 
 	logger.warn(
 		`[${extractor.platform}] extraction failed: ${result.error.code} ${result.error.message}`,

@@ -1,7 +1,7 @@
 import type { Platform } from "extractors/types";
 
 export const MESSAGES = {
-	WELCOME: `Hey there! I'm Mirai, the media downloader. Send me a link from Instagram, TikTok, YouTube, Threads, Twitter/X, or Reddit — I'll grab the content for you!`,
+	WELCOME: `Hey there! I'm Mirai, the media downloader. Send me a link from Instagram, TikTok, YouTube, Threads, Twitter/X, Reddit, Spotify, YouTube Music, or SoundCloud — I'll grab the content for you!`,
 	HELP: [
 		"Need a hand? No problem!",
 		"Just paste a link from:",
@@ -11,6 +11,7 @@ export const MESSAGES = {
 		"• Threads (posts, photos, carousels)",
 		"• Twitter / X (tweets, photos, videos)",
 		"• Reddit (images, galleries, native videos)",
+		"• Spotify, YouTube Music, SoundCloud (songs)",
 		"I'll do my best to get that for you!",
 	].join("\n"),
 } as const;
@@ -25,7 +26,18 @@ export const SOURCE_ICONS: Record<Platform, string> = {
 	threads: "5190600760424967019",
 	twitter: "5188185764738934610",
 	reddit: "5188435555741904823",
+	"youtube-music": "5188349630626179937",
+	// The set has no Spotify or SoundCloud logo, so its music note stands in.
+	spotify: "5188676559241786036",
+	soundcloud: "5188676559241786036",
 };
+
+// Links answered with a song, so the chat is told a track is coming.
+export const AUDIO_PLATFORMS: ReadonlySet<Platform> = new Set([
+	"youtube-music",
+	"spotify",
+	"soundcloud",
+]);
 
 export const CARD_ICONS = {
 	views: "5188343871075037812",
@@ -43,6 +55,9 @@ export const PLATFORM_NAMES: Record<Platform, string> = {
 	threads: "Threads",
 	twitter: "X",
 	reddit: "Reddit",
+	"youtube-music": "YouTube Music",
+	spotify: "Spotify",
+	soundcloud: "SoundCloud",
 };
 
 // Reddit has no hashtags.
@@ -63,6 +78,9 @@ export const PROFILE_URLS: Record<Platform, (handle: string) => string> = {
 	threads: (handle) => `https://www.threads.com/@${handle}`,
 	twitter: (handle) => `https://x.com/${handle}`,
 	reddit: (handle) => `https://www.reddit.com/user/${handle}/`,
+	"youtube-music": (handle) => `https://www.youtube.com/@${handle}`,
+	spotify: (handle) => `https://open.spotify.com/user/${handle}`,
+	soundcloud: (handle) => `https://soundcloud.com/${handle}`,
 };
 
 export const AUDIO_EXT: Record<string, string> = {
@@ -88,6 +106,12 @@ export const ERRORS = {
 		icon: "5190453541830964074",
 		title: "Post unavailable",
 		text: "It may be private, deleted or blocked in our region.",
+		link: true,
+	},
+	TRACK_NOT_FOUND: {
+		icon: "5190453541830964074",
+		title: "Song not found",
+		text: "I can't download it from there, so I look for it on YouTube Music, and this one isn't there.",
 		link: true,
 	},
 	FILE_TOO_LARGE: {

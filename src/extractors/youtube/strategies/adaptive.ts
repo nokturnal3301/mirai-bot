@@ -10,6 +10,7 @@ import { config } from "config";
 import { extractionError, F, defineStrategy, logger } from "lib";
 import { CLIENTS } from "extractors/youtube/constants";
 import {
+	bestAudioOf,
 	captionOf,
 	declaredBytesOf,
 	estimatedBytesOf,
@@ -52,22 +53,9 @@ const selectAdaptiveStreams = (
 	const videos = filterByMime(adaptive, "video/").sort(
 		(a, b) => (b.height ?? 0) - (a.height ?? 0),
 	);
-	const audios = filterByMime(adaptive, "audio/").sort(
-		(a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0),
-	);
-	const originals = audios.filter(
-		({ audioTrack }) =>
-			audioTrack?.audioIsDefault ||
-			audioTrack?.displayName?.toLowerCase().includes("original"),
-	);
-	const nonDubbed = audios.filter(
-		({ audioTrack }) => audioTrack?.isAutoDubbed !== true,
-	);
-
 	const h264 = videos.filter((v) => codecOf(v).startsWith("avc"));
 	const videoPool = h264.length > 0 ? h264 : videos;
-	const bestAudio =
-		(originals.length > 0 ? originals : nonDubbed)[0] ?? audios[0];
+	const bestAudio = bestAudioOf(adaptive);
 	const audioBytes = bestAudio
 		? estimatedBytesOf(bestAudio, duration)
 		: undefined;

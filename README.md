@@ -1,21 +1,25 @@
 # Mirai Bot
 
 Self-hosted Telegram bot for downloading public videos, photos, carousels, and
-audio from Instagram, TikTok, YouTube Shorts, Threads, Twitter/X, and Reddit.
+audio from Instagram, TikTok, YouTube Shorts, Threads, Twitter/X, and Reddit,
+and songs shared from Spotify, YouTube Music, and SoundCloud.
 Send a supported link to the bot and it returns the media directly in Telegram.
 
 ![Mirai Bot](assets/mirai-bot.png)
 
 ## Supported platforms
 
-| Platform    | Accepted links                                                                               | Output                                                                    |
-| ----------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Instagram   | Reels and posts (`/reel`, `/reels`, `/p`, `/tv`)                                             | Videos, photos, mixed carousels                                           |
-| TikTok      | Video and photo posts, plus `vm.tiktok.com`, `vt.tiktok.com` and `tiktok.com/t/` short links | Videos, photo slideshows, slideshow audio                                 |
-| YouTube     | `youtube.com/shorts/...`                                                                     | Combined video or FFmpeg-muxed adaptive video and audio                   |
-| Threads     | Post links from `threads.com` and `threads.net`                                              | Videos, photos, carousels, text-only posts                                |
-| Twitter / X | Tweet status links from `twitter.com` and `x.com`                                            | Videos, photos, animated GIFs, multi-photo posts, text-only tweets        |
-| Reddit      | Post, share, `redd.it`, `i.redd.it`, and `v.redd.it` links                                   | Images, galleries, native videos with audio, text and external-link posts |
+| Platform      | Accepted links                                                                               | Output                                                                     |
+| ------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Instagram     | Reels and posts (`/reel`, `/reels`, `/p`, `/tv`)                                             | Videos, photos, mixed carousels                                            |
+| TikTok        | Video and photo posts, plus `vm.tiktok.com`, `vt.tiktok.com` and `tiktok.com/t/` short links | Videos, photo slideshows, slideshow audio                                  |
+| YouTube       | `youtube.com/shorts/...`                                                                     | Combined video or FFmpeg-muxed adaptive video and audio                    |
+| Threads       | Post links from `threads.com` and `threads.net`                                              | Videos, photos, carousels, text-only posts                                 |
+| Twitter / X   | Tweet status links from `twitter.com` and `x.com`                                            | Videos, photos, animated GIFs, multi-photo posts, text-only tweets         |
+| Reddit        | Post, share, `redd.it`, `i.redd.it`, and `v.redd.it` links                                   | Images, galleries, native videos with audio, text and external-link posts  |
+| YouTube Music | Song links, `music.youtube.com/watch?v=...`                                                  | The song as an M4A (AAC) audio file with its title, artist and cover       |
+| Spotify       | Track links from `open.spotify.com`, plus `spotify.link` share links                         | The same song from YouTube Music, under Spotify's title, artists and cover |
+| SoundCloud    | Track links, private `/s-...` links, and `on.soundcloud.com` share links                     | The track as MP3 or M4A with its title, uploader and artwork               |
 
 Only public content is supported. The bot caps each downloaded media file at
 50 MB; Telegram also applies its own per-method limits. Carousel extraction
@@ -35,6 +39,10 @@ up to 50 attachments per message.
 - Native TikTok WAF proof-of-work solver for posts that do not expose usable
   media in the first SSR response.
 - Crawler-facing SSR extraction for anonymous Instagram and Threads posts.
+- Songs from Spotify, YouTube Music, and SoundCloud as audio files with their
+  covers and names. Spotify's audio is locked, so its tracks are matched to
+  YouTube Music releases by artist, title, and length; no stream protection
+  is broken anywhere.
 - DASH parsing plus parallel ranged downloads and FFmpeg muxing when video and
   audio are published as separate streams.
 - Sequential and hedged extraction strategies: delayed alternatives can race
@@ -56,7 +64,8 @@ up to 50 attachments per message.
 ## Requirements
 
 - [Bun](https://bun.sh) 1.3.2 or newer
-- [FFmpeg](https://ffmpeg.org) for split video/audio streams
+- [FFmpeg](https://ffmpeg.org) for split video/audio streams, SoundCloud
+  streams, and song covers
 - A Telegram bot token
 - Redis and an HTTP(S) proxy are optional
 
@@ -87,12 +96,15 @@ links to the original post. Automatic entity detection is off, so mentions and
 hashtags link to the source platform instead of Telegram users or searches.
 Carousels use `<tg-collage>` grids of up to ten items each, which mobile apps
 can draw. NSFW and spoiler posts are sent under `tg-spoiler`. Audio tracks use
-the standard audio player.
+the standard audio player. A song shows its cover on the message, and a large
+cover with its title and artist is written into the file itself, for the
+player's full screen and for whoever saves the file.
 
 Errors reply to the link with a small card: an icon and a title, the reason
 in a quote, and "Open in Instagram" (or another platform) when the post itself
 is the problem. Age-restricted Instagram, TikTok and YouTube posts get their
-own card, because those platforms show them only to signed-in users. A reply
+own card, because those platforms show them only to signed-in users. So does
+a Spotify song that YouTube Music does not have. A reply
 that Telegram refuses to accept gets the generic card instead of silence.
 
 Logos, stat and error icons come from the bot's own adaptive custom emoji set,
@@ -250,7 +262,8 @@ minute. Unsupported links and messages without URLs are ignored.
   is capped at 90 seconds and adjusted to the known size and target minimum
   speed; an explicit download timeout overrides that budget.
 - FFmpeg jobs are limited to two concurrent operations, with a 120-second
-  deadline covering queueing, input downloads, and muxing.
+  deadline covering queueing, input downloads, and muxing. Copying a song with
+  its cover takes the same slots.
 - At most four requests hold freshly downloaded media at once
   (`downloads.maxConcurrent`); the rest wait their turn. A request keeps its
   slot until the reply is sent, because the file stays in memory until then.
@@ -315,6 +328,55 @@ The token minter, visitor session, and player responses are cached in memory;
 player responses are keyed by route. No YouTube account or cookies are required,
 but availability still depends on the source IP, video restrictions, and
 upstream client behavior.
+
+### YouTube Music, Spotify and SoundCloud
+
+A YouTube Music link is a YouTube video, so the `audio` strategy asks the same
+player cascade, on the same sticky route, and downloads the AAC stream:
+Telegram plays it as music, while Opus would arrive as a plain file. While it
+downloads, the `next` endpoint of YouTube Music names the song as the app
+does. A label's clip loses "(Official Video)", and a fan's upload, named
+"Artist - Title", is split into the two. The cover on the message is the
+largest thumbnail of up to 320 px, the size Telegram takes there. A large
+cover, up to 1000 px, goes into the file together with the title and artist:
+FFmpeg copies the audio without re-encoding it. Covers are fetched directly,
+not through the proxy. A song waits at most two seconds for its name and
+covers; without them it goes under the player's title and channel, and a file
+FFmpeg cannot take is sent as it came.
+
+Spotify's own audio is locked, so a Spotify link is only read for its track.
+The `embed` strategy follows a `spotify.link` share link to the track, then
+reads the name, artists, length and cover from Spotify's embedded player
+page, which needs no account. The track is looked for among YouTube Music
+songs, the releases of labels rather than uploads, and the first result is
+taken that has
+
+- the same artist and title within 10 seconds of the Spotify length, or
+- the same artist or the same title within 3 seconds, for names YouTube Music
+  writes in another alphabet ("Sveta" on Spotify, "Света" there).
+
+An explicit track prefers the explicit release. The song is then downloaded
+as above and sent under Spotify's names and covers (300 px on the message,
+640 px in the file). When nothing fits, the bot
+answers "Song not found" rather than send another song. Albums, playlists,
+artists and podcasts are passed over like any unsupported link.
+
+SoundCloud streams a track to anyone. The `page` strategy reads the track
+page, reached from a share link too, for the track and for the public key
+its own player asks the API with; the key changes from time to time, so it
+is read again with every page. The `stream` strategy takes the best stream a
+free listener gets that fits 50 MB: AAC at 160 kbit/s, then MP3 at 128, then
+AAC at 96, so a long mix may go at a lower rate. An MP3 file is downloaded
+as it is. An HLS stream is downloaded piece by piece; MP3 pieces joined are
+an MP3 file, and AAC pieces are copied by FFmpeg into a plain M4A with its
+index in front. Encrypted streams, made for the apps of paying subscribers,
+are not used. A Go+ track plays only a 30-second preview without the
+subscription, so it is looked for on YouTube Music like a Spotify track.
+
+The name is the uploader's, or the artist a label gives. "Artist - Title" is
+split only when the uploader is named before the dash, since anyone else's
+"A - B" may as well be "Title - Artist". The artwork is taken at 300 px for
+the message and 500 px for the file.
 
 ### TikTok
 

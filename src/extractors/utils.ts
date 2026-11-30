@@ -18,6 +18,19 @@ export const findDeep = <T>(
 	return null;
 };
 
+// Every node `pick` takes, in the payload's own order; a taken node is not
+// searched further.
+export const collectDeep = <T>(
+	value: unknown,
+	pick: (node: object) => T | null,
+): T[] => {
+	if (value === null || typeof value !== "object") return [];
+	const picked = pick(value);
+	return picked !== null
+		? [picked]
+		: Object.values(value).flatMap((child) => collectDeep(child, pick));
+};
+
 const REPRESENTATION_PATTERN =
 	/<Representation\b([^>]*)>[\s\S]*?<BaseURL>([^<]+)<\/BaseURL>/g;
 

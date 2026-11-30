@@ -6,6 +6,8 @@ export type ExtractionErrorCode =
 	| "MEDIA_TOO_LARGE"
 	| "AGE_RESTRICTED"
 	| "NO_MEDIA"
+	// A song looked for elsewhere, as one shared from Spotify, was not found.
+	| "NO_MATCH"
 	| "ABORTED"
 	| "UNKNOWN";
 
@@ -70,6 +72,7 @@ const DEFAULTS: Record<
 	MEDIA_TOO_LARGE: { retryable: false, terminal: true },
 	AGE_RESTRICTED: { retryable: false, terminal: true },
 	NO_MEDIA: { retryable: true, terminal: false },
+	NO_MATCH: { retryable: false, terminal: true },
 	ABORTED: { retryable: false, terminal: true },
 	UNKNOWN: { retryable: false, terminal: false },
 };
@@ -82,6 +85,7 @@ const ERROR_CODES = new Set<ExtractionErrorCode>([
 	"MEDIA_TOO_LARGE",
 	"AGE_RESTRICTED",
 	"NO_MEDIA",
+	"NO_MATCH",
 	"ABORTED",
 	"UNKNOWN",
 ]);

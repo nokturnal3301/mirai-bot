@@ -67,6 +67,11 @@ describe("youtube", () => {
 			expect(extractVideoId(url)).toBe("dQw4w9WgXcQ");
 		});
 
+		test("extracts from a watch URL whose v comes after other parameters", () => {
+			const url = "https://music.youtube.com/watch?list=RDAMVM&v=dQw4w9WgXcQ";
+			expect(extractVideoId(url)).toBe("dQw4w9WgXcQ");
+		});
+
 		test("returns null for invalid URL", () => {
 			const url = "https://youtube.com/channel/UC123";
 			expect(extractVideoId(url)).toBeNull();

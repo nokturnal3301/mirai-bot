@@ -56,7 +56,7 @@ export {
 	type StrategyOptions,
 } from "./strategies";
 export type { CircuitBreakerPolicy } from "./circuit-breaker";
-export { mux, warmFfmpeg } from "./ffmpeg";
+export { type AudioTags, mux, remuxAudio, warmFfmpeg } from "./ffmpeg";
 export {
 	setupGracefulShutdown,
 	trackTask,

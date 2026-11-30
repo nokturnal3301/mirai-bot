@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { config } from "config";
 import { createSemaphore } from "./concurrency";
-import { isResponseTooLargeFailure, responseTooLargeFailure } from "./errors";
+import {
+	extractionError,
+	isResponseTooLargeFailure,
+	responseTooLargeFailure,
+} from "./errors";
 import { readResponseBytes } from "./http";
 import { logger } from "./logger";
 import { downloadInRanges } from "./ranged-download";
@@ -274,3 +278,106 @@ export const mux = async (options: MuxOptions): Promise<Blob | null> => {
 		options.signal?.removeEventListener("abort", abortFromParent);
 	}
 };
+
+export type AudioTags = Readonly<{
+	artwork?: Uint8Array;
+	title?: string;
+	performer?: string;
+}>;
+
+const tagArgs = (
+	mp4: boolean,
+	{ artwork, title, performer }: AudioTags,
+): string[] => [
+	...(title ? ["-metadata", `title=${title}`] : []),
+	...(performer ? ["-metadata", `artist=${performer}`] : []),
+	...(artwork
+		? mp4
+			? ["-disposition:v:0", "attached_pic"]
+			: [
+					"-metadata:s:v",
+					"title=Album cover",
+					"-metadata:s:v",
+					"comment=Cover (front)",
+				]
+		: []),
+	...(mp4
+		? ["-movflags", "+faststart", "-f", "mp4"]
+		: ["-id3v2_version", "3", "-f", "mp3"]),
+];
+
+// Copies an M4A or MP3 file into a plain one, without re-encoding, with the
+// cover and the names in it when they are given. The pieces of an HLS stream
+// joined in order make a fragmented MP4 whose header knows no length; copied,
+// it is a file any player can seek in.
+export const remuxAudio = (
+	input: Uint8Array,
+	type: string,
+	tags: AudioTags = {},
+	signal?: AbortSignal,
+): Promise<Blob> =>
+	muxSemaphore.withPermit(async () => {
+		const mp4 = type.startsWith("audio/mp4");
+		const id = randomBytes(8).toString("hex");
+		const inputPath = join(tmpdir(), `remux-in-${id}`);
+		const artworkPath = join(tmpdir(), `remux-art-${id}`);
+		const outputPath = join(tmpdir(), `remux-out-${id}`);
+		try {
+			await Promise.all([
+				Bun.write(inputPath, input),
+				...(tags.artwork ? [Bun.write(artworkPath, tags.artwork)] : []),
+			]);
+			const subprocess = Bun.spawn(
+				[
+					"ffmpeg",
+					"-y",
+					"-loglevel",
+					"error",
+					"-i",
+					inputPath,
+					...(tags.artwork
+						? ["-i", artworkPath, "-map", "0:a", "-map", "1:v"]
+						: ["-map", "0:a"]),
+					"-c",
+					"copy",
+					...tagArgs(mp4, tags),
+					outputPath,
+				],
+				{ stdout: "ignore", stderr: "pipe" },
+			);
+			const kill = () => {
+				try {
+					subprocess.kill();
+				} catch {}
+			};
+			signal?.addEventListener("abort", kill, { once: true });
+			const timer = setTimeout(kill, config.ffmpeg.timeout);
+			try {
+				const [stderr, code] = await Promise.all([
+					readTail(
+						subprocess.stderr as ReadableStream<Uint8Array>,
+						MAX_STDERR_BYTES,
+					),
+					subprocess.exited,
+				]);
+				if (code !== 0) {
+					throw extractionError(
+						"DOWNLOAD_FAILED",
+						`ffmpeg remux failed with code ${code}: ${stderr.slice(-300)}`,
+					);
+				}
+			} finally {
+				clearTimeout(timer);
+				signal?.removeEventListener("abort", kill);
+			}
+			return new Blob([await Bun.file(outputPath).arrayBuffer()], {
+				type: mp4 ? "audio/mp4" : "audio/mpeg",
+			});
+		} finally {
+			await Promise.all(
+				[inputPath, artworkPath, outputPath].map((path) =>
+					unlink(path).catch(() => {}),
+				),
+			);
+		}
+	}, signal);

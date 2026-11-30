@@ -7,7 +7,10 @@ export type Platform =
 	| "tiktok"
 	| "threads"
 	| "twitter"
-	| "reddit";
+	| "reddit"
+	| "youtube-music"
+	| "spotify"
+	| "soundcloud";
 
 export type MediaItem = {
 	type: "photo" | "video";
@@ -97,6 +100,9 @@ export type Media =
 			duration?: number;
 			title?: string;
 			performer?: string;
+			// The cover, a JPEG of up to 320 px; Telegram takes it only with an
+			// uploaded file.
+			thumbnail?: Blob;
 	  }
 	| {
 			type: "carousel";

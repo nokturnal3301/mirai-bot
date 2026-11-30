@@ -5,6 +5,9 @@ import { tiktok } from "extractors/tiktok/extractor";
 import { threads } from "extractors/threads/extractor";
 import { twitter } from "extractors/twitter/extractor";
 import { reddit } from "extractors/reddit/extractor";
+import { youtubeMusic } from "extractors/youtube-music/extractor";
+import { spotify } from "extractors/spotify/extractor";
+import { soundcloud } from "extractors/soundcloud/extractor";
 
 const extractors: Extractor[] = [
 	instagram,
@@ -13,6 +16,9 @@ const extractors: Extractor[] = [
 	threads,
 	twitter,
 	reddit,
+	youtubeMusic,
+	spotify,
+	soundcloud,
 ];
 
 export const findExtractor = (url: string): Extractor | undefined =>

@@ -5,6 +5,7 @@ import type { Caption, Media, MediaItem, RemoteMediaResource } from "./types";
 import { config } from "config";
 import {
 	F,
+	chain,
 	download,
 	extractionError,
 	extractionErrorFrom,
@@ -14,6 +15,7 @@ import {
 	mux,
 	warmFfmpeg,
 	withHttpContext,
+	type Strategy,
 } from "lib";
 import { DOWNLOAD_MIN_BYTES_PER_SECOND } from "./constants";
 
@@ -400,3 +402,16 @@ export const materializeMedia = async (
 		return F.fail(extractionErrorFrom(error));
 	}
 };
+
+// The plan is downloaded inside the strategy, so a failed download is that
+// strategy's failure and the next one, or another route, gets its turn.
+export const withDownload = (
+	strategy: Strategy<string, MediaPlan>,
+): Strategy<string, Media> =>
+	Object.freeze({
+		...strategy,
+		execute: (url, context) =>
+			chain(strategy.execute(url, context))
+				.pipe((plan) => materializeMedia(plan, context.signal))
+				.run(),
+	});

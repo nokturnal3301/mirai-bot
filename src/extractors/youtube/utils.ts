@@ -202,6 +202,26 @@ export const prefetchEngagement = (
 	};
 };
 
+// The video's own soundtrack at the best bitrate, of one type when `mime`
+// names it. A dub YouTube made itself is taken only when there is no other.
+export const bestAudioOf = (
+	formats: readonly InnertubeFormat[],
+	mime = "audio/",
+): InnertubeFormat | undefined => {
+	const audios = formats
+		.filter(({ url, mimeType }) => url && mimeType?.startsWith(mime))
+		.sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
+	const originals = audios.filter(
+		({ audioTrack }) =>
+			audioTrack?.audioIsDefault ||
+			audioTrack?.displayName?.toLowerCase().includes("original"),
+	);
+	const nonDubbed = audios.filter(
+		({ audioTrack }) => audioTrack?.isAutoDubbed !== true,
+	);
+	return (originals.length > 0 ? originals : nonDubbed)[0] ?? audios[0];
+};
+
 export const declaredBytesOf = (
 	format: InnertubeFormat,
 ): number | undefined => {

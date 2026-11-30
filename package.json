@@ -1,7 +1,7 @@
 {
 	"name": "mirai-bot",
 	"version": "1.0.0",
-	"description": "Fast Telegram bot for downloading videos from Instagram, TikTok, and YouTube",
+	"description": "Fast Telegram bot for downloading media from Instagram, TikTok, YouTube, Threads, Twitter/X and Reddit, and songs from Spotify, YouTube Music and SoundCloud",
 	"author": "Mikhail Demidoff <demidoff.mikhail@gmail.com>",
 	"license": "MIT",
 	"repository": {
@@ -15,7 +15,13 @@
 		"downloader",
 		"instagram",
 		"tiktok",
-		"youtube"
+		"youtube",
+		"threads",
+		"twitter",
+		"reddit",
+		"spotify",
+		"youtube-music",
+		"soundcloud"
 	],
 	"module": "src/bot/index.ts",
 	"type": "module",

@@ -1,14 +1,12 @@
-import type { Extractor, Media } from "extractors/types";
-import { materializeMedia, type MediaPlan } from "extractors/media";
+import type { Extractor } from "extractors/types";
+import { withDownload } from "extractors/media";
 import {
 	F,
-	chain,
 	execute,
 	matchesHttpUrl,
 	retry,
 	sequence,
 	withStickyProxy,
-	type Strategy,
 } from "lib";
 import { adaptive } from "extractors/youtube/strategies/adaptive";
 import { combined } from "extractors/youtube/strategies/combined";
@@ -17,17 +15,6 @@ import {
 	warmYouTubeSession,
 } from "extractors/youtube/utils";
 import { SESSION_ROLLS } from "./constants";
-
-const withDownload = (
-	strategy: Strategy<string, MediaPlan>,
-): Strategy<string, Media> =>
-	Object.freeze({
-		...strategy,
-		execute: (url, context) =>
-			chain(strategy.execute(url, context))
-				.pipe((plan) => materializeMedia(plan, context.signal))
-				.run(),
-	});
 
 export const youtube: Extractor = {
 	platform: "youtube",

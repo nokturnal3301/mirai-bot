@@ -127,6 +127,25 @@ describe("announce", () => {
 		expect(result._tag).toBe("Continue");
 		expect(actions).toEqual(["upload_video"]);
 	});
+
+	test("tells the chat a track is coming for a song link", () => {
+		const actions: string[] = [];
+		const ctx = {
+			...mockCtx("https://open.spotify.com/track/7IkfggIgJF8NUqrV4eCgaL"),
+			sendChatAction: async (action: string) => {
+				actions.push(action);
+			},
+		} as unknown as MessageContext;
+		const extractor = { platform: "spotify" } as Extractor;
+
+		announce({
+			ctx,
+			url: "https://open.spotify.com/track/7IkfggIgJF8NUqrV4eCgaL",
+			extractor,
+		});
+
+		expect(actions).toEqual(["upload_voice"]);
+	});
 });
 
 describe("extract", () => {
@@ -211,6 +230,33 @@ describe("extract", () => {
 			env.PROXY_URL = previousProxyUrl;
 		}
 	});
+
+	test("reports a song YouTube Music does not have without proxy retries", async () => {
+		const previousProxyUrl = env.PROXY_URL;
+		env.PROXY_URL = "http://customer:secret@proxy.example:12321";
+		let calls = 0;
+		const extractor: Extractor = {
+			platform: "spotify",
+			match: () => true,
+			extract: async () => {
+				calls++;
+				return F.fail(extractionError("NO_MATCH", "not on YouTube Music"));
+			},
+		};
+
+		try {
+			const result = await extract({
+				ctx: mockCtx(""),
+				url: `https://open.spotify.com/track/${crypto.randomUUID()}`,
+				extractor,
+			});
+
+			expect(result).toEqual({ _tag: "Fail", error: "TRACK_NOT_FOUND" });
+			expect(calls).toBe(1);
+		} finally {
+			env.PROXY_URL = previousProxyUrl;
+		}
+	});
 });
 
 describe("replyError", () => {
@@ -234,6 +280,26 @@ describe("replyError", () => {
 			);
 			expect(media).toEqual([]);
 			expect(params).toEqual({ reply_parameters: { message_id: 77 } });
+		} finally {
+			richSpy.mockRestore();
+		}
+	});
+
+	test("says where a Spotify song was looked for when it is not found", async () => {
+		const richSpy = spyOn(rich, "sendRichMessage").mockResolvedValue(
+			{} as never,
+		);
+		try {
+			await replyError(
+				replyTo("https://open.spotify.com/track/01hjubzOcNeVWCWQ3bdS0G"),
+			)("TRACK_NOT_FOUND");
+
+			const [, html] = richSpy.mock.calls[0] ?? [];
+			expect(html).toContain("<b>Song not found</b>");
+			expect(html).toContain("YouTube Music");
+			expect(html).toContain(
+				'<a href="https://open.spotify.com/track/01hjubzOcNeVWCWQ3bdS0G">Open in Spotify</a>',
+			);
 		} finally {
 			richSpy.mockRestore();
 		}
@@ -616,6 +682,55 @@ describe("sendMedia", () => {
 		const file = call?.args[0] as File;
 		expect(file).toBeInstanceOf(File);
 		expect(file.name).toBe("World - Hello.mp3");
+	});
+
+	test("sends a song's cover with the uploaded file", async () => {
+		const { sendMedia } = await import("bot/transforms");
+		const { ctx, calls } = makeCtx();
+		const cover = new Blob(["jpeg"], { type: "image/jpeg" });
+		const media = {
+			type: "audio" as const,
+			data: new Blob(["a"], { type: "audio/mp4" }),
+			title: "Безодня",
+			performer: "Ariadna",
+			duration: 161,
+			thumbnail: cover,
+		};
+
+		await sendMedia({
+			ctx,
+			url: `https://example.com/${crypto.randomUUID()}`,
+			media,
+		});
+
+		const [file, params] = (calls.find((c) => c.method === "sendAudio")?.args ??
+			[]) as [File, { thumbnail?: File; title?: string }];
+		expect(file.name).toBe("Ariadna - Безодня.m4a");
+		expect(params.title).toBe("Безодня");
+		expect(params.thumbnail).toBeInstanceOf(File);
+		expect(params.thumbnail?.name).toBe("cover.jpg");
+		expect(await params.thumbnail?.text()).toBe("jpeg");
+	});
+
+	test("leaves the cover out of a file Telegram already has", async () => {
+		const { sendMedia } = await import("bot/transforms");
+		const { ctx, calls } = makeCtx();
+		const media = {
+			type: "audio" as const,
+			data: { kind: "telegram" as const, fileId: "au-cached" },
+			thumbnail: new Blob(["jpeg"], { type: "image/jpeg" }),
+		};
+
+		await sendMedia({
+			ctx,
+			url: `https://example.com/${crypto.randomUUID()}`,
+			media,
+		});
+
+		const [input, params] = calls.find((c) => c.method === "sendAudio")
+			?.args as [string, { thumbnail?: File }];
+		expect(input).toBe("au-cached");
+		expect(params.thumbnail).toBeUndefined();
 	});
 
 	test("passes URL string for audio through without wrapping", async () => {

@@ -347,7 +347,7 @@ const sendAudio = async (
 	showChatAction(ctx, "upload_voice");
 
 	logger.info(
-		`[send] audio "${media.title ?? "?"}" by ${media.performer ?? "?"} ${media.duration ?? "?"}s`,
+		`[send] audio "${media.title ?? "?"}" by ${media.performer ?? "?"} ${media.duration ?? "?"}s${media.thumbnail ? " with cover" : ""}`,
 	);
 
 	const message = await ctx.sendAudio(
@@ -356,6 +356,14 @@ const sendAudio = async (
 			duration: media.duration,
 			title: media.title,
 			performer: media.performer,
+			// Telegram keeps a cover only with a file it is sent.
+			...(media.thumbnail && media.data instanceof Blob
+				? {
+						thumbnail: new File([media.thumbnail], "cover.jpg", {
+							type: "image/jpeg",
+						}),
+					}
+				: {}),
 		},
 	);
 

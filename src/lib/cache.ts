@@ -8,7 +8,17 @@ import { logger } from "./logger";
 // card as the first one. A new Caption field fails to compile until added here.
 const CaptionSchema = z.object({
 	source: z
-		.enum(["instagram", "youtube", "tiktok", "threads", "twitter", "reddit"])
+		.enum([
+			"instagram",
+			"youtube",
+			"tiktok",
+			"threads",
+			"twitter",
+			"reddit",
+			"youtube-music",
+			"spotify",
+			"soundcloud",
+		])
 		.optional(),
 	author: z.string().optional(),
 	name: z.string().optional(),
