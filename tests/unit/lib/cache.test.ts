@@ -32,6 +32,17 @@ describe("normalizeUrl", () => {
 		);
 	});
 
+	test("keeps the video of a YouTube watch link, so two songs are two keys", () => {
+		expect(
+			normalizeUrl(
+				"https://music.youtube.com/watch?v=QzJLThhMBNA&si=abc&drli=1",
+			),
+		).toBe("music.youtube.com/watch?v=QzJLThhMBNA");
+		expect(
+			normalizeUrl("https://music.youtube.com/watch?list=RDAMVM&v=iIrFgsEeoFU"),
+		).toBe("music.youtube.com/watch?v=iIrFgsEeoFU");
+	});
+
 	test("returns input unchanged when not a url", () => {
 		expect(normalizeUrl("not a url")).toBe("not a url");
 	});

@@ -93,6 +93,10 @@ export const normalizeUrl = (url: string): string => {
 		let path = parsed.pathname.replace(/\/+$/, "");
 		const ig = path.match(/^\/(?:reel|reels|p|tv)\/([\w-]+)/);
 		if (host === "instagram.com" && ig) path = `/p/${ig[1]}`;
+		// A YouTube watch link names its video in the query, the one parameter
+		// that is not tracking.
+		const video = parsed.searchParams.get("v");
+		if (path === "/watch" && video) return `${host}${path}?v=${video}`;
 		return `${host}${path}`;
 	} catch {
 		return url;
