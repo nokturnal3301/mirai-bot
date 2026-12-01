@@ -198,6 +198,10 @@ export type HedgedRetryOptions = Readonly<{
 	after: number;
 }>;
 
+// Like `retry`, but an attempt still running after `after` ms gets another
+// started beside it, and so on every `after` ms until there are `attempts`;
+// the first to succeed wins and the others are aborted. A failure starts the
+// next one at once.
 export const hedgedRetry = <T>(
 	tag: string,
 	options: HedgedRetryOptions,
@@ -233,6 +237,8 @@ export const hedgedRetry = <T>(
 			if (attempt > 1) {
 				logger.info(`[${tag}] hedging attempt ${attempt}/${attempts}`);
 			}
+			if (hedgeTimer) clearTimeout(hedgeTimer);
+			hedgeTimer = started < attempts ? setTimeout(start, after) : undefined;
 
 			void Promise.resolve()
 				.then(() => run(controller.signal))
@@ -242,29 +248,24 @@ export const hedgedRetry = <T>(
 					active--;
 					if (settled) return;
 
-					if (result._tag !== "Fail" || result.error.terminal) {
+					// A failure that another route would only repeat ends it,
+					// as it ends `retry`.
+					if (
+						result._tag !== "Fail" ||
+						result.error.terminal ||
+						!result.error.retryable
+					) {
 						finish(result);
 						return;
 					}
 
 					lastFailure = result.error;
-					if (started < attempts) {
-						if (hedgeTimer) {
-							clearTimeout(hedgeTimer);
-							hedgeTimer = undefined;
-						}
-						start();
-					} else if (active === 0) finish(F.fail(lastFailure));
+					if (started < attempts) start();
+					else if (active === 0) finish(F.fail(lastFailure));
 				});
 		};
 
 		start();
-		if (attempts > 1 && !settled) {
-			hedgeTimer = setTimeout(() => {
-				hedgeTimer = undefined;
-				start();
-			}, after);
-		}
 	});
 };
 

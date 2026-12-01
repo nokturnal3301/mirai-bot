@@ -24,8 +24,8 @@ export const SONGS_FILTER = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
 
 export const REQUEST_TIMEOUT_MS = 6_000;
 // A song usually plays and downloads in 2-4 s. One still coming after this
-// is on a slow exit of the proxy, so another route starts beside it and the
-// first to finish wins.
+// is on a slow exit of the proxy, so another route starts beside it, and one
+// more each time as long again passes; the first to finish wins.
 export const AUDIO_HEDGE_MS = 5_000;
 // How long a downloaded song may wait for its name and cover.
 export const TAGS_GRACE_MS = 2_000;

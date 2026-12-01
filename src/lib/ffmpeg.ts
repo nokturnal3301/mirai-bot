@@ -271,7 +271,9 @@ export const mux = async (options: MuxOptions): Promise<Blob | null> => {
 	} catch (error) {
 		if (isResponseTooLargeFailure(error)) throw error;
 		const message = error instanceof Error ? error.message : String(error);
-		logger.error(`[ffmpeg] error: ${message}`);
+		// Called off by the caller, as when another route has already won.
+		if (options.signal?.aborted) logger.info(`[ffmpeg] stopped: ${message}`);
+		else logger.error(`[ffmpeg] error: ${message}`);
 		return null;
 	} finally {
 		clearTimeout(timeoutId);

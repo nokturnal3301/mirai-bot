@@ -100,4 +100,7 @@ export const CLIENTS: Client[] = [
 ];
 
 export const SESSION_ROLLS = 3;
+// A Short usually plays and downloads in 3-6 s. One still coming after this
+// is on a slow exit of the proxy, so another route starts beside it.
+export const SHORT_HEDGE_MS = 8_000;
 export const ROUTE_HEDGE_DELAY_MS = 1_500;

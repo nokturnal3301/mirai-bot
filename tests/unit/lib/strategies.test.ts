@@ -259,6 +259,51 @@ describe("hedged retry", () => {
 		expect(slowAborted).toBe(true);
 	});
 
+	test("starts one more route each time the wait passes with no answer", async () => {
+		let calls = 0;
+		let aborted = 0;
+		const result = await hedgedRetry(
+			"test",
+			{ attempts: 3, after: 2 },
+			async (signal) => {
+				calls++;
+				if (calls === 3) return F.of("third");
+
+				return new Promise((resolve) => {
+					signal.addEventListener(
+						"abort",
+						() => {
+							aborted++;
+							resolve(F.fail(extractionError("ABORTED", "lost hedge")));
+						},
+						{ once: true },
+					);
+				});
+			},
+		);
+
+		expect(result).toEqual({ _tag: "Continue", value: "third" });
+		expect({ calls, aborted }).toEqual({ calls: 3, aborted: 2 });
+	});
+
+	test("does not try another route for what it would only repeat", async () => {
+		let calls = 0;
+		const result = await hedgedRetry(
+			"test",
+			{ attempts: 3, after: 10_000 },
+			async () => {
+				calls++;
+				return F.fail(extractionError("SCHEMA_MISMATCH", "removed video"));
+			},
+		);
+
+		expect(result).toMatchObject({
+			_tag: "Fail",
+			error: { code: "SCHEMA_MISMATCH" },
+		});
+		expect(calls).toBe(1);
+	});
+
 	test("starts the next route immediately after a definite failure", async () => {
 		let calls = 0;
 		const result = await hedgedRetry(

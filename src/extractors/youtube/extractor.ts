@@ -3,8 +3,8 @@ import { withDownload } from "extractors/media";
 import {
 	F,
 	execute,
+	hedgedRetry,
 	matchesHttpUrl,
-	retry,
 	sequence,
 	withStickyProxy,
 } from "lib";
@@ -14,7 +14,7 @@ import {
 	prefetchEngagement,
 	warmYouTubeSession,
 } from "extractors/youtube/utils";
-import { SESSION_ROLLS } from "./constants";
+import { SESSION_ROLLS, SHORT_HEDGE_MS } from "./constants";
 
 export const youtube: Extractor = {
 	platform: "youtube",
@@ -22,19 +22,23 @@ export const youtube: Extractor = {
 	warm: warmYouTubeSession,
 	extract: async (url) => {
 		const withEngagement = prefetchEngagement(url);
-		const result = await retry("youtube", SESSION_ROLLS, () =>
-			withStickyProxy(() =>
-				execute({
-					tag: "youtube",
-					input: url,
-					plan: sequence([
-						withDownload(combined.with({ kind: "direct", cost: "cheap" })),
-						withDownload(
-							adaptive.with({ kind: "fallback", cost: "expensive" }),
-						),
-					]),
-				}).run(),
-			),
+		const result = await hedgedRetry(
+			"youtube",
+			{ attempts: SESSION_ROLLS, after: SHORT_HEDGE_MS },
+			(signal) =>
+				withStickyProxy(() =>
+					execute({
+						tag: "youtube",
+						input: url,
+						plan: sequence([
+							withDownload(combined.with({ kind: "direct", cost: "cheap" })),
+							withDownload(
+								adaptive.with({ kind: "fallback", cost: "expensive" }),
+							),
+						]),
+						signal,
+					}).run(),
+				),
 		);
 		return result._tag === "Continue"
 			? F.of(await withEngagement(result.value))

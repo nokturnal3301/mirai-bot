@@ -227,7 +227,10 @@ the commit-tagged image to the configured VPS.
 
 1. Collect the HTTP(S) links of an incoming Telegram message: its text or its
    media caption, including links hidden behind text.
-2. Take the first link an extractor accepts and apply the per-user rate limit.
+2. Take the first link an extractor accepts. When it is a song, take every
+   song of the message, each once and up to five, and send them one after
+   another; each link counts against the per-user rate limit, and one that
+   fails gets its own error card.
 3. Return a cached Telegram `file_id` when Redis has a matching entry. If
    Telegram no longer has that file, drop the entry and download the post again.
 4. Otherwise wait for a download slot, then run the platform's sequential or
@@ -313,8 +316,11 @@ PO token is available. The iOS client uses a native BotGuard implementation:
 5. Attach the token to the InnerTube player request.
 
 Both strategies share the first player response within a route attempt. Up to
-three route attempts are made for retryable failures, each with a fresh sticky
-proxy session when a proxy is configured. Downloads stay inside that session.
+three route attempts are made, each with a fresh sticky proxy session when a
+proxy is configured, and downloads stay inside that session. The next attempt
+starts as soon as one fails for a retryable reason, or beside it when it is
+still running after 8 seconds (a slow exit of the proxy): the first to finish
+is sent, and the others are stopped.
 
 Some refusals are final, and another address would not change them. A client
 that names the reason (an age restriction, a removal, a private video) is
@@ -342,7 +348,9 @@ cover, up to 1000 px, goes into the file together with the title and artist:
 FFmpeg copies the audio without re-encoding it. Covers are fetched directly,
 not through the proxy. A song waits at most two seconds for its name and
 covers; without them it goes under the player's title and channel, and a file
-FFmpeg cannot take is sent as it came.
+FFmpeg cannot take is sent as it came. A song usually comes in 2-4 seconds;
+one still coming after 5 gets a second route through another proxy exit, and
+after 10 a third, and the first to finish is sent.
 
 Spotify's own audio is locked, so a Spotify link is only read for its track.
 The `embed` strategy follows a `spotify.link` share link to the track, then
