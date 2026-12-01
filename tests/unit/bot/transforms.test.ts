@@ -5,7 +5,7 @@ import {
 	checkFileSize,
 	detectLinks,
 	extract,
-	matchExtractor,
+	matchTargets,
 	replyError,
 } from "bot/transforms";
 import type { MessageContext } from "bot/types";
@@ -58,55 +58,62 @@ describe("detectLinks", () => {
 	});
 });
 
-describe("matchExtractor", () => {
-	test("returns Continue with extractor for Instagram URL", () => {
-		const ctx = mockCtx("");
-		const result = matchExtractor({
-			ctx,
-			links: ["https://instagram.com/p/ABC123"],
-		});
+describe("matchTargets", () => {
+	const targetsOf = (links: string[]) => {
+		const result = matchTargets({ ctx: mockCtx(""), links });
+		return result._tag === "Continue"
+			? result.value.targets.map(({ url, extractor }) => [
+					extractor.platform,
+					url,
+				])
+			: result._tag;
+	};
 
-		expect(result._tag).toBe("Continue");
-		if (result._tag === "Continue") {
-			expect(result.value.extractor.platform).toBe("instagram");
-			expect(result.value.url).toBe("https://instagram.com/p/ABC123");
-		}
-	});
-
-	test("returns Continue with extractor for YouTube Shorts URL", () => {
-		const ctx = mockCtx("");
-		const result = matchExtractor({
-			ctx,
-			links: ["https://youtube.com/shorts/ABC123"],
-		});
-
-		expect(result._tag).toBe("Continue");
-		if (result._tag === "Continue") {
-			expect(result.value.extractor.platform).toBe("youtube");
-		}
-	});
-
-	test("returns Continue with extractor for TikTok URL", () => {
-		const ctx = mockCtx("");
-		const result = matchExtractor({
-			ctx,
-			links: ["https://vm.tiktok.com/ABC123"],
-		});
-
-		expect(result._tag).toBe("Continue");
-		if (result._tag === "Continue") {
-			expect(result.value.extractor.platform).toBe("tiktok");
-		}
+	test("takes the first link an extractor accepts", () => {
+		expect(
+			targetsOf([
+				"https://example.com/page",
+				"https://instagram.com/p/ABC123",
+				"https://vm.tiktok.com/ABC123",
+			]),
+		).toEqual([["instagram", "https://instagram.com/p/ABC123"]]);
+		expect(targetsOf(["https://youtube.com/shorts/ABC123"])).toEqual([
+			["youtube", "https://youtube.com/shorts/ABC123"],
+		]);
 	});
 
 	test("returns Stop for unsupported URL", () => {
-		const ctx = mockCtx("");
-		const result = matchExtractor({
-			ctx,
-			links: ["https://facebook.com/user/posts/123"],
-		});
+		expect(targetsOf(["https://facebook.com/user/posts/123"])).toBe("Stop");
+	});
 
-		expect(result._tag).toBe("Stop");
+	test("takes every song of a message, each once", () => {
+		const song = (id: string) =>
+			`https://music.youtube.com/watch?v=${id}&si=share`;
+		expect(
+			targetsOf([
+				song("TY3yC6d6uaE"),
+				"https://vm.tiktok.com/ABC123",
+				song("sPCWcmdaUUY"),
+				"https://open.spotify.com/track/41bGpVFR0R0f2MWkF4Mb6L?si=a",
+				"https://open.spotify.com/track/41bGpVFR0R0f2MWkF4Mb6L?si=b",
+				song("TY3yC6d6uaE"),
+			]),
+		).toEqual([
+			["youtube-music", song("TY3yC6d6uaE")],
+			["youtube-music", song("sPCWcmdaUUY")],
+			["spotify", "https://open.spotify.com/track/41bGpVFR0R0f2MWkF4Mb6L?si=a"],
+		]);
+	});
+
+	test("takes no more than five songs, and no songs after a video", () => {
+		const songs = Array.from(
+			{ length: 7 },
+			(_, index) => `https://music.youtube.com/watch?v=song${index}abcdef`,
+		);
+		expect(targetsOf(songs)).toHaveLength(5);
+		expect(targetsOf(["https://vm.tiktok.com/ABC123", ...songs])).toEqual([
+			["tiktok", "https://vm.tiktok.com/ABC123"],
+		]);
 	});
 });
 

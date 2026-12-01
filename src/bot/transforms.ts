@@ -1,4 +1,4 @@
-import type { Caption, Extractor, Media, Platform } from "extractors/types";
+import type { Caption, Media, Platform } from "extractors/types";
 import { config, env } from "config";
 import {
 	getCachedMedia,
@@ -21,9 +21,11 @@ import { AUDIO_PLATFORMS, type ErrorCode, ERRORS } from "bot/constants";
 import type {
 	Ctx,
 	MessageContext,
+	SupportedLink,
 	WithLinks,
 	WithExtractor,
 	WithMedia,
+	WithTargets,
 } from "bot/types";
 import { renderErrorCard, sendRichMessage } from "bot/rich-message";
 import {
@@ -45,8 +47,6 @@ const PROXY_ATTEMPTS = 2;
 // A shorter wait for a download slot is not worth a log line.
 const QUEUE_LOG_THRESHOLD_MS = 250;
 
-type SupportedLink = { url: string; extractor: Extractor };
-
 const elapsedMs = (startedAt: number): string =>
 	`${(performance.now() - startedAt).toFixed(0)}ms`;
 
@@ -59,10 +59,25 @@ const linksOf = (ctx: MessageContext): string[] => [
 	),
 ];
 
-const supportedLink = (links: readonly string[]): SupportedLink | undefined =>
+const supportedLinks = (links: readonly string[]): SupportedLink[] =>
 	links
 		.map((url) => ({ url, extractor: findExtractor(url) }))
-		.find((link): link is SupportedLink => link.extractor !== undefined);
+		.filter((link): link is SupportedLink => link.extractor !== undefined);
+
+const isSong = (link: SupportedLink): boolean =>
+	AUDIO_PLATFORMS.has(link.extractor.platform);
+
+// The songs among the links, each once, however many ways it was linked.
+const songsOf = (links: readonly SupportedLink[]): SupportedLink[] =>
+	links
+		.filter(isSong)
+		.filter(
+			(link, index, songs) =>
+				songs.findIndex(
+					(other) => normalizeUrl(other.url) === normalizeUrl(link.url),
+				) === index,
+		)
+		.slice(0, config.songsPerMessage);
 
 const noteFailure = (url: string, code: string, message: string): void =>
 	void recordFailure({
@@ -86,18 +101,21 @@ export const detectLinks = ({ ctx }: Ctx): Flow<WithLinks> => {
 	return links.length > 0 ? F.of({ ctx, links }) : F.stop();
 };
 
-// The first link a platform extractor accepts wins; the rest are ignored.
-export const matchExtractor = ({
-	ctx,
-	links,
-}: WithLinks): Flow<WithExtractor> => {
-	const link = supportedLink(links);
-	if (!link) return F.stop();
+// The first link a platform extractor accepts wins and the rest are ignored,
+// unless it is a song: songs come pasted several at once, so each song of
+// the message is sent, one after another.
+export const matchTargets = ({ ctx, links }: WithLinks): Flow<WithTargets> => {
+	const supported = supportedLinks(links);
+	const [first] = supported;
+	if (!first) return F.stop();
+	return F.of({ ctx, targets: isSong(first) ? songsOf(supported) : [first] });
+};
 
+export const logTarget = (target: WithExtractor): Flow<WithExtractor> => {
 	logger.info(
-		`[${link.extractor.platform}] processing ${normalizeUrl(link.url)}`,
+		`[${target.extractor.platform}] processing ${normalizeUrl(target.url)}`,
 	);
-	return F.of({ ctx, ...link });
+	return F.of(target);
 };
 
 export const checkRateLimit = ({
@@ -322,14 +340,15 @@ export const sendMedia = async ({
 };
 
 // The card is the last thing a failed request can do, so a card that fails to
-// send is only logged.
+// send is only logged. It links to the post that failed: the message's first
+// supported link unless another is named.
 export const replyError =
-	(ctx: MessageContext) =>
+	(ctx: MessageContext, failed?: SupportedLink) =>
 	async (error: string): Promise<Flow<Ctx>> => {
 		const code = Object.hasOwn(ERRORS, error)
 			? (error as ErrorCode)
 			: "UNKNOWN";
-		const link = supportedLink(linksOf(ctx));
+		const link = failed ?? supportedLinks(linksOf(ctx))[0];
 		await bestEffortTelegram("error card", () =>
 			sendRichMessage(
 				ctx,

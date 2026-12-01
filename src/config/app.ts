@@ -41,4 +41,6 @@ export const config = {
 		windowMs: 60_000,
 		maxPerWindow: 5,
 	},
+	// Songs pasted together are all sent, up to this many from one message.
+	songsPerMessage: 5,
 } as const;

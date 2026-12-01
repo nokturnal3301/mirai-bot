@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
 
 import { F, chain } from "lib/flow";
-import { detectLinks, matchExtractor } from "bot/transforms";
+import { detectLinks, matchTargets } from "bot/transforms";
 import type { MessageContext } from "bot/types";
 
 const mockCtx = (text: string) =>
@@ -17,13 +17,15 @@ describe("extraction pipeline", () => {
 
 		const result = await chain(F.of({ ctx }))
 			.pipe(detectLinks)
-			.pipe(matchExtractor)
+			.pipe(matchTargets)
 			.run();
 
 		expect(result._tag).toBe("Continue");
 		if (result._tag === "Continue") {
-			expect(result.value.extractor.platform).toBe("instagram");
-			expect(result.value.url).toBe("https://instagram.com/reel/ABC123");
+			expect(result.value.targets[0]?.extractor.platform).toBe("instagram");
+			expect(result.value.targets[0]?.url).toBe(
+				"https://instagram.com/reel/ABC123",
+			);
 		}
 	});
 
@@ -32,12 +34,12 @@ describe("extraction pipeline", () => {
 
 		const result = await chain(F.of({ ctx }))
 			.pipe(detectLinks)
-			.pipe(matchExtractor)
+			.pipe(matchTargets)
 			.run();
 
 		expect(result._tag).toBe("Continue");
 		if (result._tag === "Continue") {
-			expect(result.value.extractor.platform).toBe("youtube");
+			expect(result.value.targets[0]?.extractor.platform).toBe("youtube");
 		}
 	});
 
@@ -46,12 +48,12 @@ describe("extraction pipeline", () => {
 
 		const result = await chain(F.of({ ctx }))
 			.pipe(detectLinks)
-			.pipe(matchExtractor)
+			.pipe(matchTargets)
 			.run();
 
 		expect(result._tag).toBe("Continue");
 		if (result._tag === "Continue") {
-			expect(result.value.extractor.platform).toBe("tiktok");
+			expect(result.value.targets[0]?.extractor.platform).toBe("tiktok");
 		}
 	});
 
@@ -60,7 +62,7 @@ describe("extraction pipeline", () => {
 
 		const result = await chain(F.of({ ctx }))
 			.pipe(detectLinks)
-			.pipe(matchExtractor)
+			.pipe(matchTargets)
 			.run();
 
 		expect(result._tag).toBe("Stop");
@@ -73,13 +75,13 @@ describe("extraction pipeline", () => {
 
 		const result = await chain(F.of({ ctx }))
 			.pipe(detectLinks)
-			.pipe(matchExtractor)
+			.pipe(matchTargets)
 			.run();
 
 		expect(result._tag).toBe("Continue");
 		if (result._tag === "Continue") {
-			expect(result.value.extractor.platform).toBe("tiktok");
-			expect(result.value.url).toBe("https://vm.tiktok.com/ABC123");
+			expect(result.value.targets[0]?.extractor.platform).toBe("tiktok");
+			expect(result.value.targets[0]?.url).toBe("https://vm.tiktok.com/ABC123");
 		}
 	});
 
@@ -101,17 +103,17 @@ describe("extraction pipeline", () => {
 
 		const [fromCaption, fromEntity] = await Promise.all(
 			[captioned, hidden].map((ctx) =>
-				chain(F.of({ ctx })).pipe(detectLinks).pipe(matchExtractor).run(),
+				chain(F.of({ ctx })).pipe(detectLinks).pipe(matchTargets).run(),
 			),
 		);
 
 		expect(fromCaption).toMatchObject({
 			_tag: "Continue",
-			value: { url: "https://youtube.com/shorts/dQw4w9WgXcQ" },
+			value: { targets: [{ url: "https://youtube.com/shorts/dQw4w9WgXcQ" }] },
 		});
 		expect(fromEntity).toMatchObject({
 			_tag: "Continue",
-			value: { url: "https://www.instagram.com/reel/ABC123/" },
+			value: { targets: [{ url: "https://www.instagram.com/reel/ABC123/" }] },
 		});
 	});
 
@@ -120,7 +122,7 @@ describe("extraction pipeline", () => {
 
 		const result = await chain(F.of({ ctx }))
 			.pipe(detectLinks)
-			.pipe(matchExtractor)
+			.pipe(matchTargets)
 			.run();
 
 		expect(result._tag).toBe("Stop");

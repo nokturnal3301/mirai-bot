@@ -1,12 +1,19 @@
 import type { TelegramUser } from "gramio";
-import type { MembershipContext, MessageContext } from "bot/types";
+import type {
+	Ctx,
+	MembershipContext,
+	MessageContext,
+	WithTargets,
+} from "bot/types";
+import type { ErrorCode } from "bot/constants";
 
 import { logger, trackTask, withDownloadSlot, withRequestId } from "lib";
-import { F, chain } from "lib/flow";
+import { type Flow, F, chain } from "lib/flow";
 import {
 	logMessage,
 	detectLinks,
-	matchExtractor,
+	matchTargets,
+	logTarget,
 	checkRateLimit,
 	announce,
 	extract,
@@ -44,6 +51,25 @@ export const membershipHandler = (ctx: MembershipContext) => {
 const inRequest = <T>(run: () => Promise<T>): Promise<T> =>
 	withRequestId(() => withDownloadSlot(run));
 
+// The links are sent in turn, and one that fails gets its own card. Past the
+// rate limit the rest are dropped: they would only be refused the same way.
+const sendEach = async ({ ctx, targets }: WithTargets): Promise<Flow<Ctx>> => {
+	for (const target of targets) {
+		const sent = await chain(F.of({ ctx, ...target }))
+			.pipe(logTarget)
+			.pipe(checkRateLimit)
+			.pipe(announce)
+			.pipe(extract)
+			.pipe(checkFileSize)
+			.pipe(sendMedia)
+			.run();
+		if (sent._tag !== "Fail") continue;
+		await replyError(ctx, target)(sent.error);
+		if (sent.error === ("RATE_LIMITED" satisfies ErrorCode)) break;
+	}
+	return F.of({ ctx });
+};
+
 export const messageHandler = (ctx: MessageContext) =>
 	trackTask(async () => {
 		if (!ctx.text && !ctx.caption) return;
@@ -53,12 +79,8 @@ export const messageHandler = (ctx: MessageContext) =>
 			chain(F.of({ ctx }))
 				.pipe(logMessage)
 				.pipe(detectLinks)
-				.pipe(matchExtractor)
-				.pipe(checkRateLimit)
-				.pipe(announce)
-				.pipe(extract)
-				.pipe(checkFileSize)
-				.pipe(sendMedia)
+				.pipe(matchTargets)
+				.pipe(sendEach)
 				.recover(replyError(ctx))
 				.run(),
 		);
