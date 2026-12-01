@@ -317,10 +317,14 @@ PO token is available. The iOS client uses a native BotGuard implementation:
 
 Both strategies share the first player response within a route attempt. Up to
 three route attempts are made, each with a fresh sticky proxy session when a
-proxy is configured, and downloads stay inside that session. The next attempt
-starts as soon as one fails for a retryable reason, or beside it when it is
-still running after 8 seconds (a slow exit of the proxy): the first to finish
-is sent, and the others are stopped.
+proxy is configured, and downloads stay inside that session. The first two
+sessions exit in Sweden, near the server: there YouTube answers in half a
+second and a Short usually downloads in 1-2 seconds, while exits picked
+anywhere in the world often crawl. The last may exit anywhere, in case
+YouTube starts turning Swedish addresses away. Songs take the same routes.
+The next attempt starts as soon as one fails for a retryable reason, or beside
+it when it is still running after 4 seconds (a slow exit of the proxy): the
+first to finish is sent, and the others are stopped.
 
 Some refusals are final, and another address would not change them. A client
 that names the reason (an age restriction, a removal, a private video) is

@@ -45,8 +45,10 @@ import {
 	NEXT_ENDPOINT,
 	PLAYER_ENDPOINT,
 	PLAYER_RESPONSE_TTL_MS,
+	PROXY_COUNTRY,
 	REMOVED_PATTERN,
 	REQUEST_TIMEOUT_MS,
+	SESSION_ROLLS,
 	SESSION_TTL_MS,
 	TRUSTED_BOTGUARD_HOSTS,
 	UNAVAILABLE_PATTERN,
@@ -303,10 +305,22 @@ const fetchSession = async (): Promise<Session> => {
 	return cachedSession;
 };
 
+// Runs `fn` on a fresh sticky route of the proxy, which YouTube binds the
+// streams to. Every attempt but the last goes out near the server; the last
+// may go anywhere, in case YouTube starts turning those addresses away.
+export const withYouTubeRoute = <T>(
+	attempt: number,
+	fn: () => Promise<T>,
+): Promise<T> =>
+	withStickyProxy(
+		fn,
+		attempt < SESSION_ROLLS ? { country: PROXY_COUNTRY } : {},
+	);
+
 // Same route as extraction, which always runs through a sticky proxy.
 export const warmYouTubeSession = async (): Promise<void> => {
 	try {
-		await withStickyProxy(refreshSession);
+		await withYouTubeRoute(1, refreshSession);
 	} catch (error) {
 		logger.warn(`[youtube/session] warm-up failed: ${errorMessage(error)}`);
 	}

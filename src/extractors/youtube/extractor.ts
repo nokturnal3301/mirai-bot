@@ -1,18 +1,12 @@
 import type { Extractor } from "extractors/types";
 import { withDownload } from "extractors/media";
-import {
-	F,
-	execute,
-	hedgedRetry,
-	matchesHttpUrl,
-	sequence,
-	withStickyProxy,
-} from "lib";
+import { F, execute, hedgedRetry, matchesHttpUrl, sequence } from "lib";
 import { adaptive } from "extractors/youtube/strategies/adaptive";
 import { combined } from "extractors/youtube/strategies/combined";
 import {
 	prefetchEngagement,
 	warmYouTubeSession,
+	withYouTubeRoute,
 } from "extractors/youtube/utils";
 import { SESSION_ROLLS, SHORT_HEDGE_MS } from "./constants";
 
@@ -25,8 +19,8 @@ export const youtube: Extractor = {
 		const result = await hedgedRetry(
 			"youtube",
 			{ attempts: SESSION_ROLLS, after: SHORT_HEDGE_MS },
-			(signal) =>
-				withStickyProxy(() =>
+			(signal, attempt) =>
+				withYouTubeRoute(attempt, () =>
 					execute({
 						tag: "youtube",
 						input: url,

@@ -201,11 +201,14 @@ export type HedgedRetryOptions = Readonly<{
 // Like `retry`, but an attempt still running after `after` ms gets another
 // started beside it, and so on every `after` ms until there are `attempts`;
 // the first to succeed wins and the others are aborted. A failure starts the
-// next one at once.
+// next one at once. `run` is told which attempt it is, counting from 1.
 export const hedgedRetry = <T>(
 	tag: string,
 	options: HedgedRetryOptions,
-	run: (signal: AbortSignal) => Promise<Flow<T, ExtractionError>>,
+	run: (
+		signal: AbortSignal,
+		attempt: number,
+	) => Promise<Flow<T, ExtractionError>>,
 ): Promise<Flow<T, ExtractionError>> => {
 	const attempts = Math.max(1, Math.floor(options.attempts));
 	const after = Math.max(0, options.after);
@@ -241,7 +244,7 @@ export const hedgedRetry = <T>(
 			hedgeTimer = started < attempts ? setTimeout(start, after) : undefined;
 
 			void Promise.resolve()
-				.then(() => run(controller.signal))
+				.then(() => run(controller.signal, attempt))
 				.catch((error) => F.fail(extractionErrorFrom(error)))
 				.then((result) => {
 					controllers.delete(controller);

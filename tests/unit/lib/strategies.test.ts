@@ -262,11 +262,13 @@ describe("hedged retry", () => {
 	test("starts one more route each time the wait passes with no answer", async () => {
 		let calls = 0;
 		let aborted = 0;
+		const attempts: number[] = [];
 		const result = await hedgedRetry(
 			"test",
 			{ attempts: 3, after: 2 },
-			async (signal) => {
+			async (signal, attempt) => {
 				calls++;
+				attempts.push(attempt);
 				if (calls === 3) return F.of("third");
 
 				return new Promise((resolve) => {
@@ -284,6 +286,7 @@ describe("hedged retry", () => {
 
 		expect(result).toEqual({ _tag: "Continue", value: "third" });
 		expect({ calls, aborted }).toEqual({ calls: 3, aborted: 2 });
+		expect(attempts).toEqual([1, 2, 3]);
 	});
 
 	test("does not try another route for what it would only repeat", async () => {

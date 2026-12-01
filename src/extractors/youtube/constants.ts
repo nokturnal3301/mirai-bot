@@ -100,7 +100,12 @@ export const CLIENTS: Client[] = [
 ];
 
 export const SESSION_ROLLS = 3;
-// A Short usually plays and downloads in 3-6 s. One still coming after this
+// The server is in Stockholm. Through Swedish exits of the proxy YouTube
+// answered in half a second and 12 of 14 downloaded a Short in under 5 s on
+// one connection; of 18 exits anywhere in the world, 7 crawled at 0.35 MB/s
+// or less.
+export const PROXY_COUNTRY = "se";
+// A Short usually plays and downloads in 2-3 s. One still coming after this
 // is on a slow exit of the proxy, so another route starts beside it.
-export const SHORT_HEDGE_MS = 8_000;
+export const SHORT_HEDGE_MS = 4_000;
 export const ROUTE_HEDGE_DELAY_MS = 1_500;

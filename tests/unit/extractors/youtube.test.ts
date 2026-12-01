@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import type { StrategyContext } from "lib";
+import { getHttpContext, type StrategyContext } from "lib";
 import {
 	captionOf,
 	extractVideoId,
@@ -250,6 +250,29 @@ describe("youtube", () => {
 
 				expect(result._tag).toBe("Fail");
 				expect(playerRequests).toBe(3);
+			} finally {
+				fetchSpy.mockRestore();
+			}
+		});
+
+		test("sends every route but the last through an exit near the server", async () => {
+			const countries: (string | undefined)[] = [];
+			const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+				input,
+			) => {
+				const url = String(input);
+				if (url === "https://www.youtube.com/") {
+					return new Response('"visitorData":"visitor-id"');
+				}
+				if (url === NEXT_URL) return Response.json({});
+				countries.push(getHttpContext()?.proxyCountry);
+				return new Response(null, { status: 503 });
+			}) as typeof fetch);
+
+			try {
+				await youtube.extract("https://youtube.com/shorts/farRoute001");
+
+				expect(countries).toEqual(["se", "se", undefined]);
 			} finally {
 				fetchSpy.mockRestore();
 			}

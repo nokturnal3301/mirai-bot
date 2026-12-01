@@ -8,13 +8,12 @@ import {
 	hedgedRetry,
 	matchesHttpUrl,
 	sequence,
-	withStickyProxy,
 	type ExtractionError,
 	type Flow,
 } from "lib";
 import { SESSION_ROLLS } from "extractors/youtube/constants";
 import { AUDIO_HEDGE_MS } from "extractors/youtube-music/constants";
-import { extractVideoId } from "extractors/youtube/utils";
+import { extractVideoId, withYouTubeRoute } from "extractors/youtube/utils";
 import { audio } from "extractors/youtube-music/strategies/audio";
 import {
 	fetchSong,
@@ -33,8 +32,8 @@ export const extractAudio = async (
 	const result = await hedgedRetry(
 		"youtube-music",
 		{ attempts: SESSION_ROLLS, after: AUDIO_HEDGE_MS },
-		(signal) =>
-			withStickyProxy(() =>
+		(signal, attempt) =>
+			withYouTubeRoute(attempt, () =>
 				execute({
 					tag: "youtube-music",
 					input: url,
